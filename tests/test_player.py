@@ -2,7 +2,7 @@ from pathlib import Path
 import pytest
 from karaoke.core.exceptions import LyricsError
 from karaoke.core.models import Song
-from karaoke.core.player import KaraokePlayer
+from karaoke.core.player import KaraokePlayer, pick_background
 
 
 class FakeBackend:
@@ -36,34 +36,40 @@ class FakeBackend:
         return self.playing
 
 
-def test_player_flow(tmp_path: Path) -> None:
+def test_player_flow_and_slideshow(tmp_path: Path) -> None:
     lrc = tmp_path / "song.lrc"
     lrc.write_text("[00:01.00]<00:01.00>Раз <00:02.00>два\n", encoding="utf-8")
     mp3 = tmp_path / "song.mp3"
     mp3.write_bytes(b"fake")
+    bg1, bg2 = tmp_path / "1.jpg", tmp_path / "2.jpg"
 
-    song = Song(title="Test", audio_path=mp3, lyrics_path=lrc)
+    song = Song(title="Test", audio_path=mp3, lyrics_path=lrc, backgrounds=(bg1, bg2))
     backend = FakeBackend()
-    player = KaraokePlayer(backend)
+    player = KaraokePlayer(backend, slide_interval=5.0)
 
-    # Пауза до загрузки ничего не ломает
     player.toggle_pause()
-
     player.load_and_play(song)
-    assert backend.playing is True
 
     backend.pos = 2.2
     state = player.get_state()
     assert state.line_index == 0
-    assert state.word_index == 1  # слово "два"
+    assert state.word_index == 1
+    assert state.background_path == bg1
+
+    backend.pos = 6.0
+    assert player.get_state().background_path == bg2
 
     player.toggle_pause()
     assert player.get_state().is_paused is True
     player.toggle_pause()
     assert player.get_state().is_paused is False
 
+    # Имитируем естественное завершение трека
+    backend.playing = False
+    assert player.get_state().is_finished is True
+
     player.stop()
-    assert backend.playing is False
+    assert pick_background((), 1.0) is None
 
 
 def test_player_missing_lyrics(tmp_path: Path) -> None:

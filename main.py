@@ -1,3 +1,5 @@
+"""Точка входа караоке-плеера."""
+
 import argparse
 import sys
 import traceback
@@ -37,7 +39,7 @@ def main() -> int:
         songs = load_catalog(args.catalog)
         backend = PygameBackend()
         player = KaraokePlayer(backend)
-        app = KaraokeGUI(songs=songs, player=player, debug=args.debug)
+        app = KaraokeGUI(songs=songs, player=player, backend=backend, debug=args.debug)
         app.run()
         return 0
     except KaraokeError as exc:

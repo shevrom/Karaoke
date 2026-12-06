@@ -62,6 +62,16 @@ class PygameBackend:
         return bool(self._pygame.mixer.music.get_busy())
 
 
+def pick_background(
+    backgrounds: tuple[Path, ...], position: float, interval: float = 5.0
+) -> Path | None:
+    """Выбирает текущую картинку для слайд-шоу в зависимости от времени трека."""
+    if not backgrounds:
+        return None
+    idx = int(max(0.0, position) // interval) % len(backgrounds)
+    return backgrounds[idx]
+
+
 @dataclass(frozen=True)
 class PlayerState:
     """Текущее состояние плеера для отображения в UI."""
@@ -71,17 +81,21 @@ class PlayerState:
     position: float
     line_index: int | None
     word_index: int | None
+    background_path: Path | None
     is_paused: bool
+    is_finished: bool
 
 
 class KaraokePlayer:
     """Контроллер караоке: загружает песню, управляет паузой и синхронизацией."""
 
-    def __init__(self, backend: AudioBackend) -> None:
+    def __init__(self, backend: AudioBackend, slide_interval: float = 5.0) -> None:
         self._backend = backend
+        self._slide_interval = slide_interval
         self._song: Song | None = None
         self._lines: list[Line] = []
         self._paused = False
+        self._stopped = True
 
     def load_and_play(self, song: Song) -> None:
         """Загружает текст и аудио выбранной песни и сразу запускает."""
@@ -95,11 +109,12 @@ class KaraokePlayer:
         self._backend.load(song.audio_path)
         self._song = song
         self._paused = False
+        self._stopped = False
         self._backend.play()
 
     def toggle_pause(self) -> None:
         """Переключает паузу, если трек загружен."""
-        if not self._song:
+        if not self._song or self._stopped:
             return
         if self._paused:
             self._backend.unpause()
@@ -111,17 +126,27 @@ class KaraokePlayer:
     def stop(self) -> None:
         """Останавливает воспроизведение."""
         self._paused = False
+        self._stopped = True
         self._backend.stop()
 
     def get_state(self) -> PlayerState:
-        """Возвращает текущее состояние: активную строку, слово и позицию."""
+        """Возвращает текущее состояние: строку, слово, слайд и статус."""
         pos = self._backend.get_position()
         line_idx, word_idx = find_active_position(self._lines, pos)
+        bg = pick_background(self._song.backgrounds, pos, self._slide_interval) if self._song else None
+        finished = (
+            self._song is not None
+            and not self._stopped
+            and not self._paused
+            and not self._backend.is_active()
+        )
         return PlayerState(
             song=self._song,
             lines=self._lines,
             position=pos,
             line_index=line_idx,
             word_index=word_idx,
+            background_path=bg,
             is_paused=self._paused,
+            is_finished=finished,
         )

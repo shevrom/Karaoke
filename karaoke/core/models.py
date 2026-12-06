@@ -1,3 +1,5 @@
+"""Модели данных караоке-плеера."""
+
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,4 +26,4 @@ class Song:
     title: str
     audio_path: Path
     lyrics_path: Path
-    background_path: Path | None = None
+    backgrounds: tuple[Path, ...] = ()
